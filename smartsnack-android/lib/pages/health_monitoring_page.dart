@@ -144,17 +144,17 @@ class _HealthMonitoringPageState extends ConsumerState<HealthMonitoringPage>
       final isFemale = gender.toLowerCase() == 'female' || gender.toLowerCase() == 'perempuan';
       final table = isFemale ? _whoGirls : _whoBoys;
       final cutoffs = table[age] ?? table[10]!;
-      if (bmi < cutoffs[0]) return 'gizi_buruk';
-      if (bmi < cutoffs[1]) return 'gizi_kurang';
-      if (bmi <= cutoffs[2]) return 'gizi_baik';
-      if (bmi <= cutoffs[3]) return 'gizi_lebih';
-      return 'obesitas';
+      if (bmi < cutoffs[0]) return 'sangat_kurus';  // < -3SD
+      if (bmi < cutoffs[1]) return 'kurus';           // -3SD s/d < -2SD
+      if (bmi <= cutoffs[2]) return 'normal';         // -2SD s/d +1SD
+      if (bmi <= cutoffs[3]) return 'gemuk';          // +1SD s/d +2SD
+      return 'obesitas';                              // > +2SD
     }
 
     // Dewasa (> 19 tahun)
-    if (bmi < 18.5) return 'underweight';
+    if (bmi < 18.5) return 'kurus';
     if (bmi <= 24.9) return 'normal';
-    if (bmi <= 29.9) return 'pre_obese';
+    if (bmi <= 29.9) return 'gemuk';
     return 'obesitas';
   }
 
@@ -267,11 +267,11 @@ class _HealthMonitoringPageState extends ConsumerState<HealthMonitoringPage>
     final double ratio = weightKg / ideal;
 
     // Klasifikasi berdasarkan rasio terhadap berat ideal WHO
-    if (ratio < 0.80)  return 'gizi_buruk';   // < 80% berat ideal = gizi buruk
-    if (ratio < 0.90)  return 'gizi_kurang';  // 80–90% = gizi kurang
-    if (ratio <= 1.20) return 'gizi_baik';    // 90–120% = gizi baik / normal
-    if (ratio <= 1.40) return 'gizi_lebih';   // 120–140% = gizi lebih
-    return 'obesitas';                        // >140% = obesitas
+    if (ratio < 0.80)  return 'sangat_kurus'; // < 80% berat ideal
+    if (ratio < 0.90)  return 'kurus';         // 80–90%
+    if (ratio <= 1.20) return 'normal';        // 90–120% = normal
+    if (ratio <= 1.40) return 'gemuk';         // 120–140%
+    return 'obesitas';                         // >140%
   }
 
   bool get _canProcess =>
@@ -1362,18 +1362,18 @@ class _HealthMonitoringPageState extends ConsumerState<HealthMonitoringPage>
     } else if (hs == 'sangat_pendek') {
       adviceList.add('📏 Sangat pendek (potensi stunting) - Segera konsultasikan ke dokter atau puskesmas untuk evaluasi pertumbuhan lebih lanjut.');
     } else if (hs == 'tinggi') {
-      adviceList.add('📏 Tinggi badan di atas rata-rata (Tall) - Pertumbuhan sangat baik! Pastikan tetap menjaga pola makan bergizi seimbang dan olahraga rutin.');
+      adviceList.add('📏 Tinggi badan di atas rata-rata - Pertumbuhan sangat baik! Pastikan tetap menjaga pola makan bergizi seimbang dan olahraga rutin.');
     }
 
     // ── Status Gizi / Berat Badan & BMI (WHO 2007) ──
     final String bmi = r.bmiStatus.toLowerCase();
-    if (bmi == 'gizi_buruk') {
-      adviceList.add('⚖️ Gizi buruk (Severe Thinness) - Segera konsultasikan ke dokter atau puskesmas. Anak membutuhkan penanganan gizi intensif.');
-    } else if (bmi == 'gizi_kurang' || bmi == 'underweight' || bmi == 'kurus') {
-      adviceList.add('⚖️ Gizi kurang - Tingkatkan asupan kalori & protein (telur, susu, ikan, daging) untuk menunjang tumbuh kembang anak.');
-    } else if (bmi == 'gizi_lebih' || bmi == 'pre_obese' || bmi == 'gemuk') {
-      adviceList.add('⚖️ Gizi lebih (Overweight) - Kurangi camilan manis & berlemak jenuh. Perbanyak buah, sayur, dan ajak anak aktif bermain minimal 60 menit/hari.');
-    } else if (bmi == 'obesitas' || bmi.startsWith('obese')) {
+    if (bmi == 'sangat_kurus') {
+      adviceList.add('⚖️ Sangat Kurus (Severe Thinness) - Segera konsultasikan ke dokter atau puskesmas. Anak membutuhkan penanganan gizi intensif.');
+    } else if (bmi == 'kurus') {
+      adviceList.add('⚖️ Kurus (Thinness) - Tingkatkan asupan kalori & protein (telur, susu, ikan, daging) untuk menunjang tumbuh kembang anak.');
+    } else if (bmi == 'gemuk') {
+      adviceList.add('⚖️ Gemuk (Overweight) - Kurangi camilan manis & berlemak jenuh. Perbanyak buah, sayur, dan ajak anak aktif bermain minimal 60 menit/hari.');
+    } else if (bmi == 'obesitas') {
       adviceList.add('⚖️ Obesitas - Konsultasikan ke dokter anak atau ahli gizi untuk program pola makan seimbang sesuai usia anak.');
     }
 
@@ -1711,29 +1711,36 @@ class _HealthMonitoringPageState extends ConsumerState<HealthMonitoringPage>
         label = 'Tinggi';
         icon = Icons.arrow_upward_rounded;
         break;
-      // ── Status berat badan BB/U (WHO, usia 1-10 tahun) ──
+      // ── Status berat badan (WHO BMI-for-Age) ──
+      // Alias label lama dari server → label baru
       case 'gizi_baik':
+      case 'normal':
         bgColor = const Color(0xFFD1FAE5);
         textColor = const Color(0xFF065F46);
-        label = 'Gizi Baik';
+        label = 'Normal';
         icon = Icons.check_circle_rounded;
         break;
       case 'gizi_kurang':
-        bgColor = const Color(0xFFFEF3C7);
-        textColor = const Color(0xFF78350F);
-        label = 'Gizi Kurang';
+      case 'underweight':
+      case 'kurus':
+        bgColor = const Color(0xFFEDE9FE);
+        textColor = const Color(0xFF4C1D95);
+        label = 'Kurus';
         icon = Icons.warning_rounded;
         break;
       case 'gizi_buruk':
+      case 'sangat_kurus':
         bgColor = const Color(0xFFFEE2E2);
         textColor = const Color(0xFF7F1D1D);
-        label = 'Gizi Buruk';
+        label = 'Sangat Kurus';
         icon = Icons.error_rounded;
         break;
       case 'gizi_lebih':
+      case 'pre_obese':
+      case 'gemuk':
         bgColor = const Color(0xFFFEF3C7);
         textColor = const Color(0xFF78350F);
-        label = 'Gizi Lebih';
+        label = 'Gemuk';
         icon = Icons.warning_rounded;
         break;
       default:

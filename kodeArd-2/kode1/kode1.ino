@@ -545,7 +545,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 }
 
 // ========== NETWORK CONNECTIONS ==========
-void connectWifi() {
+
+// Blocking version — hanya dipakai di setup() saat startup pertama kali.
+void connectWifiBlocking() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   unsigned long startMs = millis();
@@ -553,13 +555,34 @@ void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("[WiFi] Terhubung! IP: " + WiFi.localIP().toString());
   } else {
-    Serial.println("[WiFi] Gagal Terhubung.");
+    Serial.println("[WiFi] Gagal terhubung saat startup.");
+  }
+}
+
+// Non-blocking version — dipakai di loop() untuk reconnect.
+// Hanya memulai koneksi tanpa menunggu; status dicek di iterasi loop berikutnya.
+bool wifiReconnecting = false;
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  if (!wifiReconnecting) {
+    Serial.println("[WiFi] WiFi terputus, mencoba reconnect...");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    wifiReconnecting = true;
+  } else {
+    // Cek apakah sudah terhubung dari percobaan sebelumnya
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.println("[WiFi] Reconnect berhasil! IP: " + WiFi.localIP().toString());
+      wifiReconnecting = false;
+    }
+    // Kalau belum, tidak blocking — loop terus berjalan normal
   }
 }
 
 void connectMqtt() {
   if (mqtt.connected()) return;
   String clientId = String("esp32_") + DEVICE_ID;
+  espClient.setTimeout(3000);  // Timeout TCP 3 detik agar tidak blocking terlalu lama
   if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASS)) {
     Serial.println("[MQTT] Terhubung ke Broker!");
     mqtt.subscribe(commandTopic.c_str());
@@ -659,8 +682,8 @@ void setup() {
   boxOpenTopic = String("smartsnack/box/open/")        + DEVICE_ID;
   rawTopic     = String("smartsnack/health/raw/")     + DEVICE_ID;
 
-  // WiFi & MQTT Startup
-  connectWifi();
+  // WiFi & MQTT Startup (blocking hanya saat startup pertama)
+  connectWifiBlocking();
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(mqttCallback);
   mqtt.setBufferSize(512);    // Perbesar buffer agar JSON payload tidak terpotong
@@ -677,19 +700,26 @@ void loop() {
   // 0. Cek perintah kalibrasi dari Serial Monitor (TARE / CAL1:x / CAL2:x)
   handleSerialCalibration();
 
-  // 1. Maintain WiFi & MQTT
+  // 1. Maintain WiFi & MQTT (non-blocking — loop tidak pernah beku di sini)
   if (WiFi.status() != WL_CONNECTED) {
-    if (millis() - lastWifiRetryMs > 5000) {
+    // Coba reconnect WiFi setiap 10 detik, tapi TIDAK blocking
+    if (millis() - lastWifiRetryMs > 10000) {
       lastWifiRetryMs = millis();
       connectWifi();
-    }
-  } else if (!mqtt.connected()) {
-    if (millis() - lastMqttReconnectMs > 3000) {
-      lastMqttReconnectMs = millis();
-      connectMqtt();
+    } else {
+      // Tetap cek apakah WiFi sudah tersambung kembali di antara interval
+      connectWifi();
     }
   } else {
-    mqtt.loop();
+    wifiReconnecting = false;  // Reset flag jika WiFi sudah kembali
+    if (!mqtt.connected()) {
+      if (millis() - lastMqttReconnectMs > 5000) {
+        lastMqttReconnectMs = millis();
+        connectMqtt();  // MQTT connect sudah dibatasi timeout 3 detik
+      }
+    } else {
+      mqtt.loop();
+    }
   }
 
   // 2. Continuous Background Sampling for MAX30102 (Heart Rate)

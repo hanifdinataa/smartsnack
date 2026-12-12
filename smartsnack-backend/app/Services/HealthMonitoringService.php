@@ -248,7 +248,7 @@ class HealthMonitoringService
         $bmiStatus = $this->classifyBmiWho2007($bmi, $age, $gender);
 
         // ─ Status Keseluruhan ─
-        $isBmiNormal = in_array($bmiStatus, ['normal', 'gizi_baik'], true);
+        $isBmiNormal = ($bmiStatus === 'normal');
         $allNormal = ($heartStatus === 'normal') && ($tempStatus === 'normal') && $isBmiNormal;
         $overallStatus = $allNormal ? 'normal' : 'perlu_perhatian';
 
@@ -318,25 +318,25 @@ class HealthMonitoringService
             $sd_pos2 = $cutoffs[3];
 
             if ($bmi < $sd_neg3) {
-                return 'gizi_buruk';
+                return 'sangat_kurus';  // < -3SD (Severe Thinness)
             } elseif ($bmi < $sd_neg2) {
-                return 'gizi_kurang';
+                return 'kurus';          // -3SD s/d < -2SD (Thinness)
             } elseif ($bmi <= $sd_pos1) {
-                return 'gizi_baik';
+                return 'normal';         // -2SD s/d +1SD
             } elseif ($bmi <= $sd_pos2) {
-                return 'gizi_lebih';
+                return 'gemuk';          // +1SD s/d +2SD (Overweight)
             } else {
-                return 'obesitas';
+                return 'obesitas';       // > +2SD
             }
         }
 
         // Dewasa (>19 tahun) - Klasifikasi WHO Dewasa
         if ($bmi < 18.5) {
-            return 'underweight';
+            return 'kurus';       // Underweight
         } elseif ($bmi <= 24.9) {
             return 'normal';
         } elseif ($bmi <= 29.9) {
-            return 'pre_obese';
+            return 'gemuk';       // Overweight
         } else {
             return 'obesitas';
         }
